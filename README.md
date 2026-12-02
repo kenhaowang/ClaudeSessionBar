@@ -169,7 +169,11 @@ CSB_DASHBOARD_DIR=/tmp/csb-copy .build/release/ClaudeSessionBar --check-groups
 
 ## 版本
 
-目前版本：**v1.3.3**（[所有版本](https://github.com/kenhaowang/ClaudeSessionBar/releases)）
+目前版本：**v1.4**（[所有版本](https://github.com/kenhaowang/ClaudeSessionBar/releases)）
+
+### v1.4（2026-12-02）
+
+- 新增「最近關閉的 session」：標題列「＋」右邊的時鐘圖示會列出最近結束的 session（最多 20 個），點一個就用 `claude --resume` 在新分頁開回來
 
 ### v1.3.3（2026-11-27）
 

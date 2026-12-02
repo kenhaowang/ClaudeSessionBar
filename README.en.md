@@ -170,7 +170,11 @@ CSB_DASHBOARD_DIR=/tmp/csb-copy .build/release/ClaudeSessionBar --check-groups
 
 ## Version
 
-Current version: **v1.3.3** ([all releases](https://github.com/kenhaowang/ClaudeSessionBar/releases))
+Current version: **v1.4** ([all releases](https://github.com/kenhaowang/ClaudeSessionBar/releases))
+
+### v1.4 (2026-12-02)
+
+- New “Recently closed sessions”: the clock icon to the right of ＋ in the header lists sessions that ended recently (up to 20); pick one to bring it back in a new tab with `claude --resume`
 
 ### v1.3.3 (2026-11-27)
 
