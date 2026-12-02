@@ -416,8 +416,10 @@ enum SelfTest {
         func reset() {
             try? FileManager.default.removeItem(at: Paths.openSessions)
             try? FileManager.default.removeItem(at: Paths.restorePending)
+            try? FileManager.default.removeItem(at: Paths.recentlyClosed)
         }
         func ids(_ tracker: RestoreTracker) -> [String] { tracker.pending?.sessions.map(\.sessionId) ?? [] }
+        func closedIds(_ tracker: RestoreTracker) -> [String] { tracker.closed.map(\.session.sessionId) }
         let t0 = Date(timeIntervalSince1970: 1_800_000_000)
         let a = session("A"), b = session("B"), c = session("C"), d = session("D")
 
@@ -472,6 +474,31 @@ enum SelfTest {
         let boot = RestoreTracker(bootTime: t0.addingTimeInterval(120))
         boot.observe([], now: t0.addingTimeInterval(200))
         expect(ids(boot) == ["A", "B", "C"], "after the restart all three are offered")
+
+        reset()
+        let history = RestoreTracker(bootTime: t0.addingTimeInterval(-3600))
+        history.observe([a, b, c], now: t0)
+        expect(history.closed.isEmpty, "nothing is recently closed while everything runs")
+        expect(history.observe([a, b], now: t0.addingTimeInterval(3)) && closedIds(history) == ["C"], "one closed tab lands in recently closed")
+        history.observe([a], now: t0.addingTimeInterval(6))
+        expect(closedIds(history) == ["B", "C"] && history.pending == nil, "most recently closed comes first, with no restore offer")
+        expect(closedIds(RestoreTracker(bootTime: t0.addingTimeInterval(-3600))) == ["B", "C"], "recently closed survives the app restarting")
+        history.observe([a, c], now: t0.addingTimeInterval(9))
+        expect(closedIds(history) == ["B"], "a session resumed by hand leaves recently closed")
+        history.removeClosed(["B"])
+        expect(history.closed.isEmpty, "reopening from the menu removes the entry")
+        let many = (0..<25).map { session("M\($0)") }
+        history.observe(many, now: t0.addingTimeInterval(12))
+        history.observe([], now: t0.addingTimeInterval(15))
+        expect(history.closed.count == RestoreTracker.closedLimit, "recently closed is capped")
+        history.clearClosed()
+        expect(history.closed.isEmpty && (JSONFile.read([ClosedSession].self, from: Paths.recentlyClosed) ?? []).isEmpty, "清除列表 empties it")
+
+        reset()
+        RestoreTracker(bootTime: t0.addingTimeInterval(-3600)).observe([a, b, c], now: t0)
+        let offline = RestoreTracker(bootTime: t0.addingTimeInterval(-3600))
+        offline.observe([a, b], now: t0.addingTimeInterval(60))
+        expect(closedIds(offline) == ["C"] && offline.pending == nil, "a tab closed while the app was not running is recently closed too")
 
         reset()
         print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")

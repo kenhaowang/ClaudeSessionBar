@@ -31,13 +31,22 @@ struct RestorePending: Codable, Equatable {
     var sessions: [RestorableSession]
 }
 
+/// A session that stopped running, kept so it can be resumed from the history menu.
+struct ClosedSession: Codable, Equatable {
+    var session: RestorableSession
+    var closedAt: Double
+}
+
 /// Remembers which sessions are open (open-sessions.json) and works out which ones were lost to a
 /// restart or crash (restore-pending.json) so they can be reopened.
 final class RestoreTracker {
     /// Closing one or two tabs is normal; this many ending together is not.
     static let bulkThreshold = 3
+    static let closedLimit = 20
 
     private(set) var pending: RestorePending?
+    /// Sessions that ended, most recently closed first (recently-closed.json).
+    private(set) var closed: [ClosedSession] = []
     private(set) var isFrozen = false
     private var previous: OpenSessionsSnapshot?
     private var lastLive: [RestorableSession] = []
@@ -50,6 +59,7 @@ final class RestoreTracker {
         pending = JSONFile.read(RestorePending.self, from: Paths.restorePending)
         if pending?.sessions.isEmpty == true { pending = nil }
         previous = JSONFile.read(OpenSessionsSnapshot.self, from: Paths.openSessions)
+        closed = JSONFile.read([ClosedSession].self, from: Paths.recentlyClosed) ?? []
     }
 
     static func systemBootTime() -> Date {
@@ -60,11 +70,12 @@ final class RestoreTracker {
         return Date(timeIntervalSince1970: TimeInterval(bootTime.tv_sec))
     }
 
-    /// Feed every refresh's live sessions. Returns true when the restorable list changed.
+    /// Feed every refresh's live sessions. Returns true when `pending` or `closed` changed.
     @discardableResult
     func observe(_ live: [RestorableSession], now: Date = Date()) -> Bool {
         let liveIds = Set(live.map(\.sessionId))
         var changed = false
+        var closedChanged = false
         if !started {
             started = true
             // The snapshot is from before this app started: whatever it lists that is not running
@@ -72,6 +83,10 @@ final class RestoreTracker {
             if let previous {
                 let lost = previous.sessions.filter { !liveIds.contains($0.sessionId) }
                 let rebooted = bootTime.timeIntervalSince1970 > previous.savedAt
+                if !lost.isEmpty {
+                    noteClosed(lost, at: previous.savedAt)
+                    closedChanged = true
+                }
                 if !lost.isEmpty && (rebooted || lost.count >= Self.bulkThreshold) {
                     add(lost, reason: rebooted ? .reboot : .bulk, at: previous.savedAt)
                     changed = true
@@ -79,6 +94,10 @@ final class RestoreTracker {
             }
         } else if !isFrozen {
             let vanished = lastLive.filter { !liveIds.contains($0.sessionId) }
+            if !vanished.isEmpty {
+                noteClosed(vanished, at: now.timeIntervalSince1970)
+                closedChanged = true
+            }
             if vanished.count >= Self.bulkThreshold {
                 add(vanished, reason: .bulk, at: now.timeIntervalSince1970)
                 changed = true
@@ -94,12 +113,39 @@ final class RestoreTracker {
             }
         }
         if changed { savePending() }
+        if closed.contains(where: { liveIds.contains($0.session.sessionId) }) {
+            closed.removeAll { liveIds.contains($0.session.sessionId) }
+            closedChanged = true
+        }
+        if closedChanged { saveClosed() }
 
         if !isFrozen && (Set(lastLive.map(\.sessionId)) != liveIds || now.timeIntervalSince(lastWrite) > 60) {
             writeSnapshot(live, at: now)
         }
         lastLive = live
-        return changed
+        return changed || closedChanged
+    }
+
+    func removeClosed(_ sessionIds: Set<String>) {
+        closed.removeAll { sessionIds.contains($0.session.sessionId) }
+        saveClosed()
+    }
+
+    func clearClosed() {
+        closed = []
+        saveClosed()
+    }
+
+    private func noteClosed(_ sessions: [RestorableSession], at time: Double) {
+        let ids = Set(sessions.map(\.sessionId))
+        closed.removeAll { ids.contains($0.session.sessionId) }
+        closed.insert(contentsOf: sessions.map { ClosedSession(session: $0, closedAt: time) }, at: 0)
+        closed.sort { $0.closedAt > $1.closedAt }
+        if closed.count > Self.closedLimit { closed.removeLast(closed.count - Self.closedLimit) }
+    }
+
+    private func saveClosed() {
+        JSONFile.write(closed, to: Paths.recentlyClosed)
     }
 
     /// Called when macOS announces a logout, restart or shutdown: keep the list as it is now,

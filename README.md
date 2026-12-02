@@ -101,6 +101,10 @@ rm -rf ~/Applications/ClaudeSessionBar.app ~/.claude/session-dashboard
 
 App 會把開著的 session 記在 `open-sessions.json`。macOS 登出／重開／關機（含強制更新）前會先凍結這份記錄；開機後 App 一啟動就比對，沒回來的 session 會出現在列表最上方的提示，可以全部或逐一用 `cd <原目錄> && claude --resume <id>` 開回來（`--resume` 沿用原 id，群組、名稱都接得上）。沒重開機時，同時少了 3 個以上（例如終端機當掉）也會提示。
 
+## 最近關閉的 session
+
+標題列「＋」右邊的時鐘圖示會列出最近結束的 session（最多 20 個，最新的在上面），點一個就用 `cd <原目錄> && claude --resume <id>` 在新分頁開回來；群組、名稱都接得上。session 開回來後（不管是從這裡還是自己手動 resume）就會從列表消失，「清除列表」可以整個清空。記錄存在 `recently-closed.json`；沒有任何對話內容的 session 不會記。
+
 ## PR 與 CI 狀態
 
 session 對話裡最後出現、且屬於同一個 repo（看 git origin）的 PR 連結，就是這個 session 的 PR。用 `gh pr view` 抓狀態、review、CI（check run 與 commit status 都算），開著的 PR 每 2 分鐘更新（CI 跑中 1 分鐘）、已合併／關閉的 30 分鐘。點 `#號碼` 用瀏覽器開 PR。

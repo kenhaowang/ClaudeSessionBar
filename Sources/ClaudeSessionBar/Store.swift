@@ -95,6 +95,7 @@ final class Store: ObservableObject {
     var trackOpenSessions = false
     private var restoreTracker: RestoreTracker?
     @Published private(set) var restorePending: RestorePending?
+    @Published private(set) var recentlyClosed: [ClosedSession] = []
     private var prStatuses: [String: PRStatus] = [:]
     private var prInFlight: Set<String> = []
     private var prFailures: [String: Date] = [:]
@@ -171,6 +172,7 @@ final class Store: ObservableObject {
         }
         if restoreTracker == nil { restoreTracker = RestoreTracker() }
         restorePending = restoreTracker?.pending
+        recentlyClosed = restoreTracker?.closed ?? []
         names = JSONFile.read([String: String].self, from: Paths.names) ?? [:]
         overrides = JSONFile.read([String: Override].self, from: Paths.overrides) ?? [:]
         groupData = JSONFile.read(GroupData.self, from: Paths.groups) ?? GroupData()
@@ -222,7 +224,10 @@ final class Store: ObservableObject {
         if needsYouCount != before { Log.jump.notice("waiting count \(before) -> \(self.needsYouCount)") }
         lastRefresh = Date()
         if trackOpenSessions, let tracker = restoreTracker {
-            if tracker.observe(restorableSessions()) { restorePending = tracker.pending }
+            if tracker.observe(restorableSessions()) {
+                restorePending = tracker.pending
+                recentlyClosed = tracker.closed
+            }
         }
         if autoSummarize { scheduleSummaries() }
         if autoFetchPRs { schedulePRFetches() }
@@ -321,7 +326,46 @@ final class Store: ObservableObject {
             if !ok { self?.flashOpenFailed(terminal) }
         }
         restoreTracker?.remove(Set(sessions.map(\.sessionId)))
+        restoreTracker?.removeClosed(Set(sessions.map(\.sessionId)))
         restorePending = restoreTracker?.pending
+        recentlyClosed = restoreTracker?.closed ?? []
+    }
+
+    func clearRecentlyClosed() {
+        restoreTracker?.clearClosed()
+        recentlyClosed = []
+    }
+
+    /// The history button's menu: sessions that ended, newest first; picking one resumes it.
+    func showRecentlyClosedMenu() {
+        let menu = NSMenu()
+        guard !recentlyClosed.isEmpty else {
+            let empty = NSMenuItem(title: tr("沒有最近關閉的 session", "No recently closed sessions"), action: nil, keyEquivalent: "")
+            empty.isEnabled = false
+            menu.addItem(empty)
+            menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+            return
+        }
+        let header = NSMenuItem(title: tr("重新開啟最近關閉的：", "Reopen recently closed:"), action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        menu.addItem(header)
+        for entry in recentlyClosed {
+            let session = entry.session
+            let item = ClosureMenuItem(title: session.name) { [weak self] in self?.reopen([session]) }
+            let closedAt = RelativeTime.text(Date(timeIntervalSince1970: entry.closedAt))
+            let detail = ([groupName(of: session.sessionId), session.branch].compactMap { $0 }
+                + [tr("\(closedAt)關閉", "closed \(closedAt)")]).joined(separator: " · ")
+            if #available(macOS 14.4, *) {
+                item.subtitle = detail
+            } else {
+                item.title = session.name + "  —  " + detail
+            }
+            item.toolTip = "cd \(session.cwd) && claude --resume \(session.sessionId)"
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        menu.addItem(ClosureMenuItem(title: tr("清除列表", "Clear List")) { [weak self] in self?.clearRecentlyClosed() })
+        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
 
     func dismissRestore() {

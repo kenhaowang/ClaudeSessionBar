@@ -101,6 +101,10 @@ Once a Ghostty release exposes ttys, the app uses them automatically and these l
 
 The app records open sessions in `open-sessions.json`. Before macOS logs out, restarts or shuts down (including forced updates) it freezes that record; on the next launch it compares, and any session that did not come back is listed in a banner at the top. You can reopen them all, or one by one, with `cd <original dir> && claude --resume <id>` (`--resume` keeps the id, so groups and names carry over). Without a restart, a banner also appears when 3 or more sessions disappear at once (e.g. the terminal crashed).
 
+## Recently closed sessions
+
+The clock icon to the right of ＋ in the header lists sessions that ended recently (up to 20, newest first). Pick one to bring it back in a new tab with `cd <original folder> && claude --resume <id>`; its group and name carry over. A session leaves the list once it is running again (reopened here or resumed by hand), and “Clear List” empties it. The list is kept in `recently-closed.json`; sessions with no messages are not recorded.
+
 ## PR and CI status
 
 A session's PR is the last PR link in its conversation that belongs to the same repo (by git origin). Status, reviews and CI (both check runs and commit statuses) come from `gh pr view`. Open PRs refresh every 2 minutes (every minute while CI runs), merged / closed ones every 30 minutes. Click `#number` to open the PR in the browser.

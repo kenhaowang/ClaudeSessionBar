@@ -26,6 +26,7 @@ enum Paths {
     static let groups = dashboard.appendingPathComponent("groups.json")
     static let openSessions = dashboard.appendingPathComponent("open-sessions.json")
     static let restorePending = dashboard.appendingPathComponent("restore-pending.json")
+    static let recentlyClosed = dashboard.appendingPathComponent("recently-closed.json")
     /// Where the header's ＋ button starts a new `claude` session until the user picks a folder.
     static let defaultNewSessionDirectory = home.path
     // Must stay outside $HOME: Claude Code walks up from cwd and would load ~/CLAUDE.md.
